@@ -3,6 +3,24 @@
 Each phase should end with something you can demonstrate and test. Do not skip
 the boring phases: entropy and storage bugs are much harder to find later.
 
+## Current focus
+
+Phase 0 is mostly done: the board is identified, DFU flashing works, and the
+LEDs blink. Two things are left before Phase 1:
+
+1. **Console.** Wire the adapter to J6 and add a USART1 boot banner. Without
+   logs, the next clock problem is invisible. Steps are in `docs/09-console.md`.
+2. **HSE.** USB DFU works, and the F407 ROM bootloader uses HSE for its USB
+   clock, which indicates the crystal oscillates. The 168 MHz PLL build still
+   hung, which points at the HSE frequency or the PLL setup rather than a dead
+   crystal. Read the Y2 marking, add a timeout with an HSI fallback, log the
+   startup, then retry the PLL. If Y2 is 25 MHz, use PLLM=25, PLLN=336, PLLP=2,
+   PLLQ=7 instead of the 8 MHz values. USB needs this clock.
+
+Doing the console first makes both the HSE work and the entropy work much
+easier. If you prefer to start Phase 1 in parallel, that is fine, but the HSE fix
+must land before any USB work.
+
 ## Phase 0 - Toolchain and board bring-up
 
 - [x] Install Rust, `thumbv7em-none-eabihf`, and `probe-rs`.
@@ -11,12 +29,18 @@ the boring phases: entropy and storage bugs are much harder to find later.
 - [x] Use embassy `memory-x` for the correct 512 KB flash / 192 KB SRAM map.
 - [x] Identify the physical board variant: STM32_F4VE Ver 3.6, LEDs PA6/PA7, buttons PA0/PE4/PE3.
 - [x] Flash through the ROM DFU bootloader and confirm the LEDs blink.
-- [ ] Add RTT logging with an SWD probe (optional; DFU works without it).
-- [ ] Confirm the 8 MHz HSE starts; Phase 0 currently uses HSI to avoid an HSE hang.
-- [ ] Switch to 168 MHz SYSCLK / 48 MHz USB once HSE is verified (or add a timeout/fallback).
-- [ ] Get a serial console working over USART1 (ISP_COM J6) or USB CDC ACM.
+- [ ] Wire a USB-serial adapter to J6 `ISP_COM` and pass a loopback test (`docs/09-console.md`).
+- [ ] Add a USART1 console at 115200 8N1 with a boot banner (clock source, reset cause).
+- [ ] Read the Y2 marking and confirm the HSE frequency (schematic says 8 MHz).
+- [ ] Test HSE startup with a timeout and a log line instead of an infinite wait.
+- [ ] Switch to 168 MHz SYSCLK / 48 MHz USB once HSE is verified, with an HSI fallback.
+- [ ] Smoke-test the USART1 ROM bootloader with `stm32flash` as a DFU backup.
+- [ ] Add RTT logging with an SWD probe (optional; DFU and UART work without it).
+- [ ] Optionally replace the UART console with USB CDC ACM once USB is up.
 
-**Exit:** you can blink the correct LED, print over RTT/serial, and reflash without drama.
+**Exit:** you can blink the correct LED, see boot logs over the console, and
+reflash without drama over DFU (or serial ISP). The 168 MHz / 48 MHz clock is
+running with a verified HSE.
 
 ## Phase 1 - Entropy source
 

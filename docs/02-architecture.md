@@ -93,6 +93,17 @@ Details and caveats are in `docs/05-entropy-design.md`. The important rule:
 
 ## Boot and update story
 
-Phase 0 uses normal flashing over SWD. A later phase can add a signed update
-mechanism. Without it, anyone with USB/SWD access can replace the firmware and
-steal keys, which is acceptable for a learning device but worth writing down.
+Phase 0 flashes through the STM32 ROM DFU bootloader over USB, with the USART1
+ROM bootloader as a fallback. SWD works once a probe is available. A later phase
+can add a signed update mechanism. Without it, anyone with USB or SWD access can
+replace the firmware and steal keys, which is acceptable for a learning device
+but worth writing down.
+
+## Debug transport
+
+- **UART console:** USART1 on PA9/PA10, 115200 8N1. This is the primary diagnostic
+  path while there is no probe. See `docs/09-console.md`.
+- **RTT:** `defmt` over SWD, once a probe exists. Do not make it a hard
+  dependency for bring-up.
+- Keep both behind a debug feature or debug build. Release firmware for a
+  security key should not print diagnostics or key material.

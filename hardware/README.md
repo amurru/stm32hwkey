@@ -44,11 +44,27 @@ Things to decide and record here as you experiment:
 
 ## Connector checklist
 
-- SWD: SWDIO, SWCLK, NRST, GND, VCC (3.3 V).
-- USB device port: DM/DP, VBUS sensing if used, GND.
-- User button and status LED.
+- SWD: SWDIO, SWCLK, NRST, GND, VCC (3.3 V) on P1, a 2x10 IDC header.
+- USB device port: Mini-B J4, PA11/PA12, VBUS, GND.
+- Serial console: J6 `ISP_COM`, 3.3 V TTL, 115200 8N1. See `docs/09-console.md`.
+- User button and status LED: onboard on the F4VE.
 - Entropy input pin and its return ground.
 - Any spare header pins for a future display or secure element.
+
+## Serial console header
+
+```text
+J6 ISP_COM
+1  +5V (VBUS)  leave open
+2  GND         adapter GND
+3  PA10 RX     adapter TX
+4  PA9  TX     adapter RX
+```
+
+The adapter's VCC pin stays unconnected while the board is USB-powered. Use
+3.3 V logic and a common ground. FTDI (vendor `0403`) and CP210x (`10c4:ea60`)
+adapters are both covered in `docs/09-console.md`, including identification,
+loopback tests and the USART1 ROM bootloader fallback.
 
 ## Safety
 

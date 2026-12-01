@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Flash the firmware over the STM32 ROM DFU bootloader.
 #
-# Enter DFU first: connect BT0 to 3V3 on the SWD header, then reset or replug
-# USB. The board should enumerate as 0483:df11. Afterwards set BT0 back to GND
-# and reset.
+# Enter DFU first: fit a jumper across J3 pins 3-5 (3V3 to BT0), then reset or
+# replug USB. The board should enumerate as 0483:df11. Afterwards remove the
+# jumper and reset.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

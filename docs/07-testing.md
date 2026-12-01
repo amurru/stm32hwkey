@@ -10,13 +10,32 @@
 
 ## Phase 0: board bring-up
 
-- Board variant identified from silkscreen, size, header count and LED/button presence.
-- Correct `board-*` feature selected (`board-f4ve`, `board-devebox`, `board-core407v`).
-- LED blink timing observed on the board.
-- SWD connect, flash, and reset via `probe-rs`.
-- RTT or serial log received on the host.
-- USB descriptor visible with `lsusb -v`; confirm VID/PID and HID interface.
-- `defmt`/RTT log shows clock configuration and boot reason.
+Confirmed checks on the STM32_F4VE Ver 3.6:
+
+- Board identified from silkscreen: `STM32_F4VE Ver:36`, LEDs PA6/PA7, buttons
+  PA0/PE4/PE3.
+- Correct `board-*` feature selected (`board-f4ve` is the default).
+- All board variants build for `thumbv7em-none-eabihf`.
+- ROM DFU path works: BOOT0 high, `0483:df11` enumerates, `tools/flash-dfu.sh`
+  writes the image, BOOT0 low, application runs.
+- LED blink timing observed on D1 (PA6) and D3 (PA7); both toggle once per
+  second in the Phase 0 build.
+- `lsusb` after flashing shows no `0483` device, which is expected until the USB
+  stack exists.
+
+Still to check:
+
+- USB-serial adapter loopback before it touches the board (TX shorted to RX).
+- Console banner on USART1 at 115200 8N1 after reset.
+- HSE frequency confirmed from the crystal marking; startup logged with a
+  timeout, and the firmware stays on HSI if HSE fails.
+- 168 MHz SYSCLK and 48 MHz USB clock measured or inferred from a working USB
+  enumeration later.
+- Optional: SWD connect, flash and reset via `probe-rs`, plus RTT logs.
+- Optional: `stm32flash` over USART1 as a DFU backup.
+
+Do not require RTT for Phase 0. DFU plus a UART console is enough, and it is the
+only path available without a probe.
 
 ## Phase 1: entropy
 

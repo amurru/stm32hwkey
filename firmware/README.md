@@ -20,9 +20,11 @@ Phase 0 works on hardware: flashed through the ROM DFU bootloader, and LEDs
 D1 (PA6) and D3 (PA7) blink. All three board variants build for
 `thumbv7em-none-eabihf`. The physical board is an **STM32_F4VE Ver 3.6**
 (silkscreen), so `board-f4ve` is the default. Phase 0 starts on the internal HSI
-clock and toggles both LEDs, because Embassy's HSE startup loop has no timeout and
-the 168 MHz / HSE configuration hung the board. The USB HID/CTAP2 authenticator
-starts in Phase 3.
+clock and toggles both LEDs, because the 168 MHz / HSE configuration hung the
+board. USB DFU itself works, and the F407 bootloader uses HSE for USB, which
+indicates the crystal oscillates; the hang is probably a wrong HSE frequency
+value or a PLL setup problem. Read the Y2 marking before retrying. The USB
+HID/CTAP2 authenticator starts in Phase 3.
 
 Crate versions were checked against the registry on 2026-11-30:
 `embassy-stm32` 0.6.0 (feature `stm32f407ve` exists), `embassy-executor` 0.10.0,
@@ -60,7 +62,7 @@ the J3 side header:
 5. Remove the jumper and reset. LED D1 (PA6) should blink.
 
 The F4VE also has a 4-pin ISP_COM header J6: 1 = 5V, 2 = GND, 3 = RX/PA10,
-4 = TX/PA9. Do not connect the FTDI 5V pin while the board is USB-powered, and
+4 = TX/PA9. Do not connect the adapter 5V pin while the board is USB-powered, and
 use 3.3 V logic.
 
 DFU gives no RTT logs. For development, an ST-Link/CMSIS-DAP on the 2x10 JTAG
@@ -69,6 +71,33 @@ header P1 is strongly preferred.
 If `probe-rs` cannot connect, try a lower SWD speed and connect under reset.
 Confirm the exact chip name with `probe-rs chip list | grep STM32F407`.
 
+### Serial console
+
+The console is the debugging path while there is no probe. Full hardware and
+host instructions, including FTDI and CP210x adapter identification, are in
+`docs/09-console.md`. The firmware settings are fixed:
+
+- USART1 on PA9 (TX) and PA10 (RX)
+- 115200 baud, 8 data bits, no parity, 1 stop bit, no flow control
+- 3.3 V TTL, common ground, adapter VCC left unconnected
+
+Phase 0 does not print anything yet. The next firmware step adds a boot banner
+with the clock source and the HSE startup result.
+
+### Troubleshooting
+
+| Symptom | Check |
+|---------|-------|
+| `cargo run` says no probe found | Expected on this setup. Build with `cargo build` and flash with `../tools/flash-dfu.sh`. |
+| `0483:df11` does not appear | BOOT0 jumper on J3 pins 3-5, data-capable USB cable, another USB port, `dmesg`. |
+| `dfu-util` warns `Invalid DFU suffix signature` | Harmless for a raw `.bin`. |
+| `dfu-util` reports `dfuERROR ... firmware is corrupt` | Normal when the ROM bootloader has no runtime app; `dfu-util` clears it and continues. |
+| Board still in DFU after flashing | BOOT0 is still high. Remove the jumper and press reset. |
+| Board boots but no LED | If you changed the clock code, the HSE wait loop may be hanging. Phase 0 uses HSI on purpose. |
+| LED never lights with the right polarity | The F4VE LEDs are active low; check the `Level::High` initial state and the selected board feature. |
+| Garbage on the serial console | Wrong baud rate, wrong clock, or TX/RX not crossed. |
+| Serial port missing | Charge-only cable, missing `ftdi_sio`/`cp210x` module, or permissions. See `docs/09-console.md`. |
+
 ## Board pin selection
 
 See `boards/dollatek-f407vet6/README.md` for the variant table, the verification
@@ -76,6 +105,8 @@ steps, and the full project pin assignment.
 
 ## Next
 
-1. Confirm which physical board variant you have.
-2. Run the blinky and confirm RTT logs appear.
-3. Move to Phase 1 (entropy) or Phase 2 (crypto foundation) in `docs/04-roadmap.md`.
+1. Identify the USB-serial adapter and pass a loopback test (no board needed).
+2. Wire it to J6 and add the USART1 console plus a boot banner.
+3. Use the console to test HSE with a timeout and fallback, then restore the
+   168 MHz SYSCLK / 48 MHz USB clock.
+4. Move to Phase 1 (entropy) or Phase 2 (crypto foundation) in `docs/04-roadmap.md`.

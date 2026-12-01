@@ -8,10 +8,12 @@ holds manual/integration records.
 ```text
 Date:
 Firmware commit/hash:
-Board: DollaTek STM32F407VET6 (board config revision:)
-Probe: ST-Link / CMSIS-DAP / other:
+Board: STM32_F4VE Ver 3.6 (board config revision:)
+Flash path: DFU over USB / USART1 ISP / SWD probe
+Probe or adapter: ST-Link / CMSIS-DAP / FTDI FT232R / CP210x / other:
 USB cable/port:
 Supply voltage:
+Console port and settings: /dev/ttyUSB0, 115200 8N1
 Entropy raw-screen result:
 Commands run:
 Observed result:
