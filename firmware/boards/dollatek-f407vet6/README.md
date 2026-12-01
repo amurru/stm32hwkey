@@ -52,7 +52,7 @@ its pin order.
 
 | Item | Why it matters | How to check |
 |------|----------------|--------------|
-| 168 MHz PLL and 48 MHz clock | USB needs this clock; the 8 MHz HSE config was never actually tested on this board | Restore the PLL and check the LEDs; add a timeout and boot log if it misbehaves |
+| 48 MHz USB clock | The PLL Q divider is configured, but USB has not enumerated yet | USB device enumeration |
 | 18-pin SWD/USART1 header | Could be a second debug/serial port or a display connector | Leave alone until a Ver 3.6 schematic appears |
 | R21 D+ pull-up | Can violate USB spec and break enumeration | Inspect or measure D+ to 3V3 |
 | Full J2/J3 pinout | Only LEDs PA6/PA7 and boot pins are proven on hardware | The V2.0 schematic and stm32-base tables are the best source; verify before wiring |
@@ -82,13 +82,12 @@ everything observed so far.
   external 5 V supply at the same time.
 - Some F4VE revisions fit an extra D+ pull-up (R21), which can break USB
   enumeration. Check the schematic if USB misbehaves.
-- USB needs a correct 48 MHz clock from HSE. The Y2 crystal is marked `8.000`,
-  and USB DFU works, so the crystal oscillates. The intended PLL is PLLM=4,
-  PLLN=168, PLLP=2, PLLQ=7: 8 / 4 * 168 / 2 = 168 MHz SYSCLK and
-  8 / 4 * 168 / 7 = 48 MHz USB. Phase 0 stays on HSI until that configuration is
-  actually tested with the F4VE LEDs.
-- The `clock-hse` cargo feature enables that PLL. The default build stays on HSI.
-  Test with `cargo build -p fido2-key --features clock-hse`.
+- USB uses the 48 MHz clock from the 8 MHz HSE PLL. This is confirmed on hardware:
+  PLLM=4, PLLN=168, PLLP=2, PLLQ=7 gives 8 / 4 * 168 / 2 = 168 MHz SYSCLK and
+  8 / 4 * 168 / 7 = 48 MHz USB. The LEDs blink at the expected rate. USB
+  enumeration will validate the 48 MHz branch.
+- The `clock-hse` feature is enabled by default. For the HSI fallback, build
+  with `--no-default-features --features board-f4ve`.
 - Do not put USB or SDIO DMA buffers in CCM RAM.
 
 ## Probe and flashing
@@ -99,10 +98,11 @@ Observed on 2026-12-01:
   full speed. The microSD reader and USB connection work.
 - `probe-rs list`: no debug probe found.
 - DFU flashing works through BT0 and `dfu-util`.
-- LEDs D1 (PA6) and D3 (PA7) blink with the default HSI clock.
-- The first HSE build was flashed as the **Core407V** variant (LED PE1), so its
-  no-LED result says nothing about HSE. The crystal is marked `8.000`, and DFU
-  proves it oscillates. The 168 MHz PLL is still untested on this board.
+- LEDs D1 (PA6) and D3 (PA7) blink with the HSI clock and with the 8 MHz HSE
+  PLL at 168 MHz.
+- The first HSE attempt was flashed as the **Core407V** variant (LED PE1), so its
+  no-LED result was the wrong image, not an HSE problem. The 8 MHz PLL was later
+  confirmed with the correct F4VE image.
 
 ### DFU over USB (no probe needed)
 

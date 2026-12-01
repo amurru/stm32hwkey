@@ -20,6 +20,8 @@ Confirmed checks on the STM32_F4VE Ver 3.6:
   writes the image, BOOT0 low, application runs.
 - LED blink timing observed on D1 (PA6) and D3 (PA7); both toggle once per
   second in the Phase 0 build.
+- The HSE build runs at 168 MHz SYSCLK from the 8.000 MHz crystal; the LEDs
+  blink at the same rate as the HSI build.
 - `lsusb` after flashing shows no `0483` device, which is expected until the USB
   stack exists.
 
@@ -27,8 +29,8 @@ Still to check:
 
 - USB-serial adapter loopback before it touches the board (TX shorted to RX).
 - Console banner on USART1 at 115200 8N1 after reset.
-- 168 MHz SYSCLK / 48 MHz USB from the confirmed 8 MHz HSE, with a timeout and
-  HSI fallback.
+- 48 MHz USB clock validated by a real USB enumeration.
+- Optional: HSE timeout and HSI fallback if the crystal ever fails to start.
 - Optional: SWD connect, flash and reset via `probe-rs`, plus RTT logs.
 - Optional: `stm32flash` over USART1 as a DFU backup.
 

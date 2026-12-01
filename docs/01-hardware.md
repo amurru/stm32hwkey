@@ -23,10 +23,10 @@ STM32F407VET6:
 - 8 MHz HSE and 32.768 kHz LSE crystals on the F4VE schematic.
 - USB OTG FS on PA11 (D-) and PA12 (D+), several SPI/I2C/USART, SDIO, CAN, ADC.
 - Rust target: `thumbv7em-none-eabihf`.
-- The HSE crystal is marked **8.000 MHz** (confirmed on the board). USB DFU
-  works, and the F407 ROM bootloader derives the USB clock from HSE, so the
-  crystal oscillates. Phase 0 currently runs from HSI; the 168 MHz / 48 MHz PLL
-  test is still pending.
+- The HSE crystal is marked **8.000 MHz** (confirmed on the board). Phase 0 runs
+  the PLL at 168 MHz SYSCLK and configures the 48 MHz USB clock from it. The
+  168 MHz part is confirmed by the LED timing; the 48 MHz clock is validated
+  when the USB stack enumerates.
 
 ### Important limitations of the F407 family
 
@@ -199,7 +199,7 @@ J3:
 | Interface | MCU signals | Notes |
 |-----------|-------------|-------|
 | SWD | PA13 = SWDIO, PA14 = SWCLK, NRST | Keep SWD enabled while debugging |
-| USB OTG FS | PA11 = D-, PA12 = D+ | Needs an accurate 48 MHz USB clock from HSE (8 MHz assumed) |
+| USB OTG FS | PA11 = D-, PA12 = D+ | 48 MHz from the confirmed 8 MHz HSE PLL; USB enumeration pending |
 | USART1 console | PA9 = TX, PA10 = RX | 3.3 V logic |
 | SDIO | PC8-PC11 data, PC12 clock, PD2 command | microSD is 3.3 V |
 | SPI1 (W25Q16) | PB3 SCK, PB4 MISO, PB5 MOSI | CS is PB0 on F4VE, PA15 on DevEBox |
@@ -233,11 +233,9 @@ J3:
 
 ## Open questions and verification TODOs
 
-1. **168 MHz PLL test.** The crystal is confirmed `8.000` and DFU proves it
-   oscillates. The earlier no-LED result came from flashing the Core407V image
-   (LED PE1), so the 8 MHz PLL configuration was never actually exercised.
-   Build with `--features clock-hse` and check the F4VE LEDs. If it misbehaves,
-   add a timeout and a console log before debugging further.
+1. **48 MHz USB clock.** The PLL Q divider is configured for 48 MHz and the CPU
+   runs at 168 MHz, but USB enumeration is the real proof. Treat the 48 MHz
+   clock as configured but unvalidated until the USB stack works.
 2. **FTDI or CP210x adapter.** Identify the chip, the pin order and the logic
    level. See `docs/09-console.md`.
 3. **18-pin header.** Unidentified. Leave it alone unless a schematic for Ver 3.6

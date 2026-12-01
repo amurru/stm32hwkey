@@ -12,7 +12,9 @@
 //!   board-core407v external LED on PE1, active high
 //!
 //! Optional clock feature:
-//!   clock-hse      8 MHz HSE PLL: 168 MHz SYSCLK and 48 MHz USB clock
+//!   clock-hse      (default) 8 MHz HSE PLL: 168 MHz SYSCLK and 48 MHz USB
+//!
+//! Build with `--no-default-features --features board-f4ve` to use HSI instead.
 //!
 //! See `firmware/boards/dollatek-f407vet6/README.md`.
 
@@ -63,8 +65,8 @@ fn clock_config() -> embassy_stm32::Config {
 #[embassy_executor::main]
 async fn main(_spawner: Spawner) {
     // The HSE crystal is marked 8.000 MHz and USB DFU proves it oscillates.
-    // The `clock-hse` feature is the 168 MHz / 48 MHz test. The default stays
-    // on HSI so the known-good image is always one build away.
+    // `clock-hse` is the default. 168 MHz SYSCLK is confirmed on hardware and
+    // the 48 MHz USB branch is configured. HSI is still available as a fallback.
     let p = embassy_stm32::init(clock_config());
     #[cfg(feature = "clock-hse")]
     info!("hwkey phase 0: blinky, 8 MHz HSE -> 168 MHz / 48 MHz USB clock");

@@ -5,21 +5,18 @@ the boring phases: entropy and storage bugs are much harder to find later.
 
 ## Current focus
 
-Phase 0 is mostly done: the board is identified, DFU flashing works, and the
-LEDs blink. Two things are left before Phase 1:
+Phase 0 is done: the board is identified, DFU flashing works, the LEDs blink,
+and the 8 MHz HSE PLL runs at 168 MHz SYSCLK with the 48 MHz USB clock
+configured. The next work is:
 
-1. **Console.** Wire the adapter to J6 and add a USART1 boot banner. Without
-   logs, clock problems are invisible. Steps are in `docs/09-console.md`.
-2. **168 MHz PLL.** The HSE crystal is confirmed `8.000`, and USB DFU proves it
-   oscillates. The earlier no-LED result was the Core407V image (LED PE1), not an
-   HSE hang, so the 8 MHz PLL configuration was never actually tested. It is now
-   behind `--features clock-hse`, so the default build stays on HSI. Restore it
-   and check the F4VE LEDs. If it misbehaves, add a timeout with an HSI fallback
-   and a boot log before debugging further. USB needs this clock.
+1. **Console.** Wire the adapter to J6 and add a USART1 boot banner. It makes
+   the USB work and the entropy work much easier. Steps are in
+   `docs/09-console.md`.
+2. **USB enumeration.** Add a minimal USB device and confirm the host sees it.
+   This also validates the 48 MHz clock. Then move on to the HID/CTAP2 stack.
 
-Doing the console first makes both the PLL and the entropy work much easier. If
-you prefer to start Phase 1 in parallel, that is fine, but the 48 MHz USB clock
-must work before any USB work.
+The console is optional, but it is the cheapest way to see what the firmware is
+doing while the USB stack is still primitive.
 
 ## Phase 0 - Toolchain and board bring-up
 
@@ -32,15 +29,16 @@ must work before any USB work.
 - [ ] Wire a USB-serial adapter to J6 `ISP_COM` and pass a loopback test (`docs/09-console.md`).
 - [ ] Add a USART1 console at 115200 8N1 with a boot banner (clock source, reset cause).
 - [x] Read the Y2 marking and confirm the HSE frequency: `8.000` MHz.
-- [ ] Test the 8 MHz HSE PLL at 168 MHz SYSCLK / 48 MHz USB and confirm the LEDs.
-- [ ] Add an HSE timeout and HSI fallback before relying on the PLL in production code.
+- [x] Test the 8 MHz HSE PLL at 168 MHz SYSCLK and confirm the LEDs.
+- [ ] Validate the 48 MHz USB clock by enumerating a USB device.
+- [ ] Add an HSE timeout and HSI fallback for robustness.
 - [ ] Smoke-test the USART1 ROM bootloader with `stm32flash` as a DFU backup.
 - [ ] Add RTT logging with an SWD probe (optional; DFU and UART work without it).
 - [ ] Optionally replace the UART console with USB CDC ACM once USB is up.
 
 **Exit:** you can blink the correct LED, see boot logs over the console, and
-reflash without drama over DFU (or serial ISP). The 168 MHz / 48 MHz clock is
-running with a verified HSE.
+reflash without drama over DFU (or serial ISP). The 168 MHz clock runs from the
+verified 8 MHz HSE, and a USB device enumerates at 48 MHz.
 
 ## Phase 1 - Entropy source
 

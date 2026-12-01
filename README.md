@@ -68,14 +68,13 @@ tests/                integration and hardware-in-the-loop notes
 3. Run `./tools/flash-dfu.sh`.
 4. Remove the jumper and reset.
 
-> **Status:** Phase 0 is confirmed on hardware: the ROM DFU flash works and LEDs
-> D1 (PA6) and D3 (PA7) blink on the STM32_F4VE Ver 3.6. The HSE crystal is
-> marked `8.000`, and USB DFU proves it oscillates, so the 168 MHz / 48 MHz PLL
-> is the next test. It is available behind `--features clock-hse`. The earlier
-> no-LED result came from flashing the Core407V image (LED PE1), not from an HSE
-> hang. Flashing needs no probe: use `tools/flash-dfu.sh` with BOOT0 on J3.
-> The next step is a USART1 console (FTDI or CP210x on J6, see `docs/09-console.md`)
-> and the 8 MHz HSE PLL test.
+> **Status:** Phase 0 is confirmed on hardware: the ROM DFU flash works, LEDs
+> D1 (PA6) and D3 (PA7) blink, and the 8 MHz HSE PLL runs at 168 MHz SYSCLK with
+> the 48 MHz USB clock configured. HSE is now the default; build with
+> `--no-default-features --features board-f4ve` for the HSI fallback. Flashing
+> needs no probe: use `tools/flash-dfu.sh` with BOOT0 on J3.
+> The next step is USB enumeration, with the USART1 console (FTDI or CP210x on
+> J6, see `docs/09-console.md`) as the debugging path.
 > Crate versions were verified against the registry on 2026-11-30: embassy 0.6.0,
 > embassy-executor 0.10.0, embassy-time 0.5.1.
 

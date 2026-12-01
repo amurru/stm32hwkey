@@ -19,11 +19,10 @@ Rust `no_std` firmware for the STM32F407VET6 security-key project.
 Phase 0 works on hardware: flashed through the ROM DFU bootloader, and LEDs
 D1 (PA6) and D3 (PA7) blink. All three board variants build for
 `thumbv7em-none-eabihf`. The physical board is an **STM32_F4VE Ver 3.6**
-(silkscreen), so `board-f4ve` is the default. Phase 0 currently starts on the
-internal HSI clock and toggles both LEDs. The HSE crystal is marked `8.000` and
-USB DFU proves it oscillates, so the 168 MHz / 48 MHz PLL is the next test. The
-earlier no-LED result was the Core407V image (LED PE1), not an HSE hang. The USB
-HID/CTAP2 authenticator starts in Phase 3.
+(silkscreen), so `board-f4ve` is the default. The default clock is now the
+8 MHz HSE PLL at 168 MHz SYSCLK with the 48 MHz USB clock configured; it was
+confirmed on the board. The earlier no-LED result was the Core407V image
+(LED PE1), not an HSE hang. The USB HID/CTAP2 authenticator starts in Phase 3.
 
 Crate versions were checked against the registry on 2026-11-30:
 `embassy-stm32` 0.6.0 (feature `stm32f407ve` exists), `embassy-executor` 0.10.0,
@@ -48,27 +47,27 @@ cargo run -p fido2-key --no-default-features --features board-devebox
 cargo run -p fido2-key --no-default-features --features board-core407v
 ```
 
-### Clock test (8 MHz HSE)
+### Clock (8 MHz HSE)
 
-Phase 0 defaults to the internal HSI clock. To test the 8 MHz HSE PLL at
-168 MHz SYSCLK and 48 MHz USB:
-
-```bash
-cargo build -p fido2-key --features clock-hse
-../tools/flash-dfu.sh
-```
-
-The F4VE LEDs should blink exactly as with HSI. If they do not, the board
-entered DFU fine but the PLL did not start or the clock setup is wrong. Re-enter
-DFU and flash the default HSI build to recover:
+The default build uses the 8 MHz HSE PLL: 168 MHz SYSCLK and the 48 MHz USB
+clock. This is confirmed on the board: the LEDs blink at the same rate as the
+HSI build.
 
 ```bash
 cargo build -p fido2-key
 ../tools/flash-dfu.sh
 ```
 
-The `clock-hse` feature is deliberately not the default until this test passes on
-the board.
+If the HSE ever fails to start, build the HSI fallback. This disables the
+`clock-hse` feature while keeping the F4VE board pins:
+
+```bash
+cargo build -p fido2-key --no-default-features --features board-f4ve
+../tools/flash-dfu.sh
+```
+
+The 48 MHz USB clock is configured but not yet exercised. USB enumeration in
+Phase 3 is the real validation.
 
 ### Flashing without an SWD probe
 
@@ -127,8 +126,8 @@ steps, and the full project pin assignment.
 ## Next
 
 1. Identify the USB-serial adapter and pass a loopback test (no board needed).
-2. Restore the 8 MHz HSE PLL at 168 MHz SYSCLK / 48 MHz USB and confirm the
-   F4VE LEDs. The earlier no-LED result was the Core407V image, not an HSE hang.
-3. Wire the adapter to J6 and add the USART1 console plus a boot banner.
+2. Wire it to J6 and add the USART1 console plus a boot banner.
+3. Add a minimal USB device and confirm the host enumerates it. That validates
+   the 48 MHz USB clock.
 4. Add an HSE timeout and HSI fallback, then move to Phase 1 (entropy) or Phase 2
    (crypto foundation) in `docs/04-roadmap.md`.
