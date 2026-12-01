@@ -47,15 +47,17 @@ tests/                integration and hardware-in-the-loop notes
 
 1. Install Rust and the target: `rustup target add thumbv7em-none-eabihf`. `probe-rs` is optional until you have an SWD probe.
 2. Read `docs/01-hardware.md`; this board is the STM32_F4VE Ver 3.6 layout.
-3. Build and flash the Phase 0 blinky:
+3. Build and flash the firmware:
    `cd firmware && cargo build -p fido2-key`, then `../tools/flash-dfu.sh`
    (the script finds the repository root itself) with BOOT0 jumpered to 3V3.
    See the DFU steps below.
    For the compact DevEBox use `--no-default-features --features board-devebox`;
    for Core407V use `--no-default-features --features board-core407v` and wire an
    external LED on PE1.
-4. Prepare the serial console: identify your FTDI or CP210x adapter, run a
-   loopback test, then wire it to J6. See `docs/09-console.md`.
+4. Test the FIDO2 HID interface: `fido2-token -L`, then
+   `fido2-token -I /dev/hidraw0`. Without libfido2, run
+   `python3 tools/fido2-hid-probe.py /dev/hidraw0`. The CDC console is on
+   `/dev/ttyACM0`; see `docs/09-console.md`.
 5. Read `docs/05-entropy-design.md` before building the diode circuit.
 6. Work through `docs/04-roadmap.md` one phase at a time.
 7. Use `docs/07-testing.md` to validate each phase before moving on.
@@ -68,14 +70,18 @@ tests/                integration and hardware-in-the-loop notes
 3. Run `./tools/flash-dfu.sh`.
 4. Remove the jumper and reset.
 
-> **Status:** Phase 0 is complete on hardware. The ROM DFU flash works, LEDs
-> D1 (PA6) and D3 (PA7) blink, the 8 MHz HSE PLL runs at 168 MHz SYSCLK, and a
-> USB CDC ACM device enumerates as `cafe:4001` and echoes data on `/dev/ttyACM0`.
-> That also validates the 48 MHz USB clock. HSE is the default; build with
-> `--no-default-features --features board-f4ve` for the HSI fallback. Flashing
-> needs no probe: use `tools/flash-dfu.sh` with BOOT0 on J3.
-> The next milestone is the FIDO2 HID interface. Entropy and crypto (Phases 1-2)
-> are still required before real keys.
+> **Status:** Phase 0 is complete and Phase 3 has started. The ROM DFU flash
+> works, LEDs D1 (PA6) and D3 (PA7) blink, the 8 MHz HSE PLL runs at 168 MHz
+> SYSCLK, and a composite USB device enumerates as `cafe:4001` with a FIDO2 HID
+> interface plus a CDC ACM console. The HID interface speaks the CTAPHID
+> transport and answers CTAP2 `authenticatorGetInfo`: `fido2-token -L` finds it
+> and `fido2-token -I /dev/hidraw0` reads the device info. The CDC console on
+> `/dev/ttyACM0` still echoes data. Both validate the 48 MHz USB clock.
+> HSE is the default; build with `--no-default-features --features board-f4ve`
+> for the HSI fallback. Flashing needs no probe: use `tools/flash-dfu.sh` with
+> BOOT0 on J3.
+> Next: entropy and crypto (Phases 1-2), then `makeCredential` and
+> `getAssertion`. Real key material still needs the entropy and crypto work.
 > Crate versions were verified against the registry on 2026-11-30: embassy 0.6.0,
 > embassy-executor 0.10.0, embassy-time 0.5.1.
 

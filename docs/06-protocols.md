@@ -18,6 +18,26 @@ USB HID details:
 - 64-byte input and output reports. Longer CTAP2 messages are fragmented using
   the HID report header (sequence number plus continuation flag).
 
+CTAPHID transport framing (64-byte reports):
+
+```text
+initialization:  CID(4) | 0x80|CMD | BCNT(2) | payload (57 max)
+continuation:    CID(4) | SEQ(0..0x7f)   | payload (59 max)
+```
+
+- `CID` is the channel ID. The host allocates one with `CTAPHID_INIT` (0x06)
+  on the broadcast channel `0xFFFFFFFF`; the response echoes the 8-byte nonce,
+  returns the new CID, protocol version, device version and capability flags.
+- `CMD` values: PING 0x01, MSG 0x03 (U2F), INIT 0x06, WINK 0x08, CBOR 0x10,
+  KEEPALIVE 0x3B, ERROR 0x3F.
+- Response command bytes also have bit 7 set, for example `0x90` for a CBOR
+  response.
+- A CTAP2 CBOR response is a **status byte followed by the CBOR map**
+  (`0x00 || CBOR` on success). It is not a bare CBOR stream. Transport errors
+  use `CTAPHID_ERROR`; CTAP2 command errors use a nonzero status byte.
+- `BCNT` is the total payload length in bytes, so a message with `BCNT` larger
+  than 57 needs continuation packets with sequence numbers starting at 0.
+
 CTAP2 commands we will implement, in order:
 
 - `authenticatorGetInfo` (0x04): capabilities, versions, algorithms.

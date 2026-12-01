@@ -21,10 +21,16 @@ Phase 0 works on hardware: flashed through the ROM DFU bootloader, LEDs D1
 All three board variants build for `thumbv7em-none-eabihf`. The physical board
 is an **STM32_F4VE Ver 3.6** (silkscreen), so `board-f4ve` is the default. The
 default clock is the 8 MHz HSE PLL at 168 MHz SYSCLK with the 48 MHz USB clock.
-USB enumeration and the CDC echo test validate that clock tree.
 
-The next firmware milestone is the FIDO2 HID interface. Entropy and crypto
-(Phases 1-2) are still required before real keys.
+Phase 3 has started. The default build is a composite USB device:
+
+- a FIDO2 HID interface (usage page `0xF1D0`, 64-byte reports) that implements
+  the CTAPHID transport and answers CTAP2 `authenticatorGetInfo`;
+- a CDC ACM console on `/dev/ttyACM0` for debugging.
+
+`fido2-token -L` finds the device, `fido2-token -I /dev/hidraw0` reads GetInfo,
+and `tools/fido2-hid-probe.py` exercises INIT, PING and GetInfo directly.
+Entropy and crypto (Phases 1-2) are still required before real keys.
 
 Crate versions were checked against the registry on 2026-11-30:
 `embassy-stm32` 0.6.0 (feature `stm32f407ve` exists), `embassy-executor` 0.10.0,
@@ -71,12 +77,46 @@ cargo build -p fido2-key --no-default-features --features board-f4ve
 
 That build is LED-only, because USB needs the 48 MHz clock.
 
-### USB CDC ACM console
+### USB interfaces
 
-The default build exposes a USB CDC ACM serial port:
+The default build has two interfaces on `cafe:4001`:
+
+- **FIDO2 HID:** usage page `0xF1D0`, usage `0x01`, 64-byte reports. It speaks
+  the CTAPHID transport and CTAP2 `authenticatorGetInfo`.
+- **CDC ACM console:** `/dev/ttyACM0` for debug output and echo.
+
+Build a HID-only image (no CDC) with:
+
+```bash
+cargo build -p fido2-key --no-default-features --features board-f4ve,clock-hse
+```
+
+#### FIDO2 HID test
 
 ```text
-lsusb: cafe:4001 hwkey phase 0 CDC ACM
+lsusb:            cafe:4001 hwkey FIDO2
+hidraw node:      /dev/hidraw0
+```
+
+```bash
+fido2-token -L
+fido2-token -I /dev/hidraw0
+python3 ../tools/fido2-hid-probe.py /dev/hidraw0
+```
+
+Expected: `fido2-token -I` prints the device versions and options, and the raw
+probe reports `status=0x00` with the GetInfo CBOR. `/dev/hidraw*` is usually
+root-only; use `sudo` or a udev rule.
+
+The report descriptor and framing live in `src/hid.rs`, the CBOR writer in
+`src/cbor.rs`, and the GetInfo response in `src/ctap.rs`.
+
+#### USB CDC ACM console
+
+The console enumerates as `/dev/ttyACM0`:
+
+```text
+lsusb: cafe:4001 hwkey FIDO2
 port:  /dev/ttyACM0
 ```
 
@@ -85,7 +125,7 @@ picocom -b 115200 /dev/ttyACM0
 # or: tio /dev/ttyACM0 -b 115200
 ```
 
-The firmware sends `hwkey phase 0 CDC ACM` on connect and echoes every byte.
+The firmware sends `hwkey FIDO2 CDC console` on connect and echoes every byte.
 A quick non-interactive test:
 
 ```bash
@@ -124,16 +164,17 @@ Confirm the exact chip name with `probe-rs chip list | grep STM32F407`.
 
 ### Serial console
 
-The console is the debugging path while there is no probe. Full hardware and
-host instructions, including FTDI and CP210x adapter identification, are in
+The CDC ACM console is the default debugging path. The USART1 console is an
+optional fallback while USB itself is under test. Full hardware and host
+instructions, including FTDI and CP210x adapter identification, are in
 `docs/09-console.md`. The firmware settings are fixed:
 
 - USART1 on PA9 (TX) and PA10 (RX)
 - 115200 baud, 8 data bits, no parity, 1 stop bit, no flow control
 - 3.3 V TTL, common ground, adapter VCC left unconnected
 
-Phase 0 does not print anything yet. The next firmware step adds a boot banner
-with the clock source and the HSE startup result.
+The USART1 banner is not implemented yet; USB CDC already provides a banner and
+an echo path.
 
 ### Troubleshooting
 
@@ -144,8 +185,14 @@ with the clock source and the HSE startup result.
 | `dfu-util` warns `Invalid DFU suffix signature` | Harmless for a raw `.bin`. |
 | `dfu-util` reports `dfuERROR ... firmware is corrupt` | Normal when the ROM bootloader has no runtime app; `dfu-util` clears it and continues. |
 | Board still in DFU after flashing | BOOT0 is still high. Remove the jumper and press reset. |
+| First enumeration times out once | The host can log `device descriptor read/64, error -110` while the device settles after a DFU leave. Replug if it does not retry successfully. |
 | Board boots but no LED | Check the board feature and LED pin first. The F4VE uses PA6/PA7; the Core407V variant uses PE1. If those are right, the HSE/PLL setup is the next suspect. |
 | LED never lights with the right polarity | The F4VE LEDs are active low; check the `Level::High` initial state and the selected board feature. |
+| `fido2-token -L` shows nothing | Confirm `lsusb` shows `cafe:4001` and `dmesg` says `hid-generic ... hidraw0`. Check the report descriptor. |
+| `fido2-token -I` reports `caps ... nocbor` | The CTAPHID_INIT capability byte is missing `0x04` (CBOR). Without it libfido2 falls back to U2F. |
+| `fido2-token -I` fails after GetInfo | The response must be `0x00 || CBOR`. A bare CBOR map is read as a nonzero status. |
+| `fido2-token` says permission denied | `/dev/hidraw*` is root-owned; use `sudo` or add a udev rule. |
+| Raw hidraw probe times out for some channels | Linux hidraw writes need a leading report ID byte (`0x00` here). Without it, packets starting with `0x00` are shifted by one byte. |
 | Garbage on the serial console | Wrong baud rate, wrong clock, or TX/RX not crossed. |
 | Serial port missing | Charge-only cable, missing `ftdi_sio`/`cp210x` module, or permissions. See `docs/09-console.md`. |
 
@@ -156,8 +203,9 @@ steps, and the full project pin assignment.
 
 ## Next
 
-1. Build the FIDO2 HID interface (Phase 3), or start Phase 1 (entropy) and
-   Phase 2 (crypto) first. Real key material needs the entropy and crypto
-   foundation.
-2. Optional: add the USART1 console as a USB debugging fallback.
-3. Add an HSE timeout and HSI fallback for robustness.
+1. Start Phase 1 (entropy) and Phase 2 (crypto). Real key material needs the
+   entropy and crypto foundation.
+2. Then implement CTAP2 `makeCredential` and `getAssertion` with the button as
+   user presence.
+3. Optional: add the USART1 console as a USB debugging fallback.
+4. Add an HSE timeout and HSI fallback for robustness.

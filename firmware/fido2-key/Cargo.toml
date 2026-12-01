@@ -21,10 +21,13 @@ cortex-m = { version = "0.7.6", features = ["inline-asm", "critical-section-sing
 cortex-m-rt = "0.7.0"
 
 [features]
-default = ["board-f4ve", "clock-hse"]
+default = ["board-f4ve", "clock-hse", "cdc-console"]
 board-f4ve = []
 board-devebox = []
 board-core407v = []
+
+# Keep the USB CDC ACM debug console next to the FIDO2 HID interface.
+cdc-console = []
 
 # 8 MHz HSE -> 168 MHz SYSCLK and 48 MHz USB clock.
 # Enabled by default. Build with

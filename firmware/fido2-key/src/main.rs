@@ -1,11 +1,12 @@
 #![no_std]
 #![no_main]
 
-//! Phase 0 bring-up for the FIDO2 key.
+//! FIDO2 security key firmware.
 //!
-//! This is a board-identification blinky plus a USB CDC ACM serial port. It
-//! proves the toolchain, target, linker script, the selected LED pin, the HSE
-//! clock tree and USB enumeration.
+//! Phase 0 brought up the board: HSE PLL at 168 MHz, a 48 MHz USB clock, and a
+//! USB CDC ACM console. Phase 3 starts the authenticator itself: this build
+//! exposes a FIDO2 HID interface (usage page `0xF1D0`, 64-byte reports) and
+//! answers the CTAP2 `authenticatorGetInfo` command.
 //!
 //! Select the board with a cargo feature:
 //!   board-f4ve     (default) LEDs PA6/PA7, active low
@@ -13,13 +14,17 @@
 //!   board-core407v external LED on PE1, active high
 //!
 //! Clock and USB:
-//!   clock-hse      (default) 8 MHz HSE PLL: 168 MHz SYSCLK and 48 MHz USB,
-//!                  plus the USB CDC ACM console
+//!   clock-hse      (default) 8 MHz HSE PLL: 168 MHz SYSCLK and 48 MHz USB
+//!   cdc-console    (default) keep the USB CDC ACM debug console alongside HID
 //!
 //! Build with `--no-default-features --features board-f4ve` to get the HSI
 //! fallback. That build is LED-only, because USB needs the 48 MHz clock.
 //!
 //! See `firmware/boards/dollatek-f407vet6/README.md`.
+
+mod cbor;
+mod ctap;
+mod hid;
 
 use defmt::info;
 use defmt_rtt as _;
@@ -28,16 +33,23 @@ use embassy_stm32::gpio::{Level, Output, Speed};
 use embassy_time::Timer;
 use panic_probe as _;
 
-#[cfg(feature = "clock-hse")]
+#[cfg(all(feature = "clock-hse", not(feature = "cdc-console")))]
 use embassy_futures::join::join3;
+#[cfg(all(feature = "clock-hse", feature = "cdc-console"))]
+use embassy_futures::join::join4;
 #[cfg(feature = "clock-hse")]
 use embassy_stm32::bind_interrupts;
 #[cfg(feature = "clock-hse")]
 use embassy_stm32::peripherals::USB_OTG_FS;
 #[cfg(feature = "clock-hse")]
 use embassy_stm32::usb::{Driver as UsbDriver, InterruptHandler};
-#[cfg(feature = "clock-hse")]
+#[cfg(all(feature = "clock-hse", feature = "cdc-console"))]
 use embassy_usb::class::cdc_acm::{CdcAcmClass, State as CdcState};
+#[cfg(feature = "clock-hse")]
+use embassy_usb::class::hid::{
+    Config as HidConfig, HidBootProtocol, HidReaderWriter, HidSubclass, ReadError,
+    State as HidState,
+};
 #[cfg(feature = "clock-hse")]
 use embassy_usb::{Builder, Config as UsbConfig};
 
@@ -90,7 +102,7 @@ async fn main(_spawner: Spawner) {
     // both confirmed on hardware. HSI is still available as a fallback.
     let p = embassy_stm32::init(clock_config());
     #[cfg(feature = "clock-hse")]
-    info!("hwkey phase 0: 8 MHz HSE -> 168 MHz, USB CDC ACM");
+    info!("hwkey phase 3: FIDO2 HID + GetInfo");
     #[cfg(not(feature = "clock-hse"))]
     info!("hwkey phase 0: blinky, default HSI clock");
 
@@ -117,8 +129,8 @@ async fn main(_spawner: Spawner) {
         }
     };
 
-    // USB CDC ACM needs the accurate 48 MHz clock, so it is compiled only with
-    // the HSE clock. The HSI fallback stays LED-only on purpose.
+    // USB needs the accurate 48 MHz clock, so the whole USB stack is compiled
+    // only with the HSE clock. The HSI fallback stays LED-only on purpose.
     #[cfg(feature = "clock-hse")]
     {
         let mut ep_out_buffer = [0u8; 256];
@@ -138,11 +150,15 @@ async fn main(_spawner: Spawner) {
 
         let mut usb_config = UsbConfig::new(0xCAFE, 0x4001);
         usb_config.manufacturer = Some("hwkey");
-        usb_config.product = Some("hwkey phase 0 CDC ACM");
+        usb_config.product = Some("hwkey FIDO2");
         usb_config.serial_number = Some("0001");
         usb_config.max_power = 100;
 
+        // Both class states must outlive the builder.
+        let mut hid_state = HidState::new();
+        #[cfg(feature = "cdc-console")]
         let mut cdc_state = CdcState::new();
+
         let mut builder = Builder::new(
             driver,
             usb_config,
@@ -152,21 +168,119 @@ async fn main(_spawner: Spawner) {
             &mut control_buf,
         );
 
-        let mut class = CdcAcmClass::new(&mut builder, &mut cdc_state, 64);
-        let mut usb = builder.build();
+        let hid_config = HidConfig {
+            report_descriptor: &hid::REPORT_DESCRIPTOR,
+            request_handler: None,
+            poll_ms: 5,
+            max_packet_size: hid::PACKET_SIZE as u16,
+            hid_subclass: HidSubclass::No,
+            hid_boot_protocol: HidBootProtocol::None,
+        };
+        let hid = HidReaderWriter::<_, { hid::PACKET_SIZE }, { hid::PACKET_SIZE }>::new(
+            &mut builder,
+            &mut hid_state,
+            hid_config,
+        );
 
-        let echo = async {
+        #[cfg(feature = "cdc-console")]
+        let mut cdc = CdcAcmClass::new(&mut builder, &mut cdc_state, 64);
+
+        let mut usb = builder.build();
+        let (mut hid_reader, mut hid_writer) = hid.split();
+
+        let mut transport = hid::CtapHid::new();
+        let mut response = [0u8; ctap::MAX_RESPONSE];
+
+        let fido_task = async move {
+            let mut report = [0u8; hid::PACKET_SIZE];
+            loop {
+                match hid_reader.read(&mut report).await {
+                    Ok(_) => {}
+                    Err(ReadError::Disabled) => {
+                        hid_reader.ready().await;
+                        continue;
+                    }
+                    Err(_) => continue,
+                }
+
+                match transport.feed(&report) {
+                    hid::Event::None => {}
+                    hid::Event::Error { cid, code } => {
+                        hid::send(&mut hid_writer, cid, hid::CMD_ERROR, &[code]).await;
+                    }
+                    hid::Event::Message(header) => match header.cmd {
+                        hid::CMD_INIT => {
+                            if header.len < 8 {
+                                hid::send(
+                                    &mut hid_writer,
+                                    header.cid,
+                                    hid::CMD_ERROR,
+                                    &[hid::ERR_INVALID_LEN],
+                                )
+                                .await;
+                                continue;
+                            }
+
+                            let mut nonce = [0u8; 8];
+                            nonce.copy_from_slice(&transport.payload()[..8]);
+                            let cid = transport.allocate_channel();
+
+                            // CTAPHID_INIT response: nonce, new CID, protocol
+                            // version, device version, capability flags.
+                            let mut resp = [0u8; 17];
+                            resp[..8].copy_from_slice(&nonce);
+                            resp[8..12].copy_from_slice(&cid.to_be_bytes());
+                            resp[12] = hid::HID_PROTOCOL_VERSION;
+                            resp[13] = hid::DEVICE_VERSION_MAJOR;
+                            resp[14] = hid::DEVICE_VERSION_MINOR;
+                            resp[15] = hid::DEVICE_VERSION_BUILD;
+                            resp[16] = hid::CAPABILITY_CBOR | hid::CAPABILITY_WINK;
+                            hid::send(&mut hid_writer, header.cid, hid::CMD_INIT, &resp).await;
+                        }
+                        hid::CMD_PING => {
+                            hid::send(
+                                &mut hid_writer,
+                                header.cid,
+                                hid::CMD_PING,
+                                transport.payload(),
+                            )
+                            .await;
+                        }
+                        hid::CMD_WINK => {
+                            hid::send(&mut hid_writer, header.cid, hid::CMD_WINK, &[]).await;
+                        }
+                        hid::CMD_CBOR => {
+                            let len = ctap::handle(transport.payload(), &mut response);
+                            hid::send(&mut hid_writer, header.cid, hid::CMD_CBOR, &response[..len])
+                                .await;
+                        }
+                        _ => {
+                            hid::send(
+                                &mut hid_writer,
+                                header.cid,
+                                hid::CMD_ERROR,
+                                &[hid::ERR_INVALID_CMD],
+                            )
+                            .await;
+                        }
+                    },
+                }
+            }
+        };
+
+        #[cfg(feature = "cdc-console")]
+        let cdc_task = async move {
             let mut buf = [0u8; 64];
             loop {
-                class.wait_connection().await;
+                cdc.wait_connection().await;
                 info!("USB CDC connected");
-                class.write_packet(b"hwkey phase 0 CDC ACM\r\n").await.ok();
+                cdc.write_packet(b"hwkey FIDO2 CDC console\r\n").await.ok();
 
                 loop {
-                    match class.read_packet(&mut buf).await {
+                    match cdc.read_packet(&mut buf).await {
                         Ok(0) => {}
                         Ok(n) => {
-                            if class.write_packet(&buf[..n]).await.is_err() {
+                            if cdc.write_packet(&buf[..n]).await.is_err() {
                                 break;
                             }
                         }
@@ -177,7 +291,10 @@ async fn main(_spawner: Spawner) {
             }
         };
 
-        join3(usb.run(), echo, blink).await;
+        #[cfg(feature = "cdc-console")]
+        join4(usb.run(), fido_task, cdc_task, blink).await;
+        #[cfg(not(feature = "cdc-console"))]
+        join3(usb.run(), fido_task, blink).await;
     }
 
     #[cfg(not(feature = "clock-hse"))]

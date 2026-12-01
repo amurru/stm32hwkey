@@ -82,11 +82,14 @@ Details and caveats are in `docs/05-entropy-design.md`. The important rule:
 
 ## USB interfaces
 
-- **FIDO2:** USB HID usage page `0xF1D0`, 64-byte reports. This is what browsers
-  and OSes expect.
-- **Phase 0 bring-up console:** USB CDC ACM (`cafe:4001`). It enumerates as
-  `/dev/ttyACM0` and echoes data, which validated the clock tree. It will be
-  replaced by or combined with the FIDO2 HID interface.
+- **FIDO2 HID:** USB HID usage page `0xF1D0`, usage `0x01`, 64-byte reports.
+  This is what browsers, `libfido2` and operating systems expect. The current
+  firmware implements the CTAPHID transport (INIT, PING, WINK, CBOR) and answers
+  CTAP2 `authenticatorGetInfo`.
+- **Debug console:** USB CDC ACM (`cafe:4001`) on `/dev/ttyACM0`, enabled by the
+  `cdc-console` cargo feature (default). It is a composite device: the FIDO HID
+  interface coexists with the console. Disable the feature with
+  `--no-default-features --features board-f4ve,clock-hse` for a HID-only build.
 - **Host CLI / signing / wallet:** USB CDC ACM (virtual serial) for a simple
   framed text or binary protocol. It is easier to debug than a custom HID class
   and does not need special drivers on Linux/macOS.

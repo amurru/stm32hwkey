@@ -9,14 +9,18 @@ bootloader on USART1. That is a useful fallback if USB DFU ever stops working.
 
 ## USB CDC ACM console (default build)
 
-The default firmware also exposes a USB CDC ACM serial port on the same USB
-connector used for DFU and the final FIDO2 device. On this board it is confirmed
-working:
+The default firmware exposes a composite USB device on the same connector used
+for DFU and the FIDO2 interface. On this board it is confirmed working:
 
 ```text
-lsusb: ID cafe:4001 hwkey hwkey phase 0 CDC ACM
+lsusb: ID cafe:4001 hwkey hwkey FIDO2
 port:  /dev/ttyACM0
 ```
+
+The FIDO2 HID interface is on the same device (`/dev/hidraw0`); the CDC ACM
+console is the debug path. Build with
+`--no-default-features --features board-f4ve,clock-hse` to drop the console and
+keep HID only.
 
 Open it like any serial port:
 
@@ -25,7 +29,7 @@ picocom -b 115200 /dev/ttyACM0
 # or: tio /dev/ttyACM0 -b 115200
 ```
 
-The firmware sends `hwkey phase 0 CDC ACM` when the host opens the port and
+The firmware sends `hwkey FIDO2 CDC console` when the host opens the port and
 echoes every byte it receives. A simple echo test:
 
 ```bash

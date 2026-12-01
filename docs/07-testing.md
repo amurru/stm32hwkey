@@ -37,6 +37,34 @@ Still to check:
 Do not require RTT for Phase 0. DFU plus a UART console is enough, and it is the
 only path available without a probe.
 
+## Phase 3: FIDO2 transport and GetInfo
+
+Confirmed on the STM32_F4VE Ver 3.6:
+
+- USB composite device enumerates as `cafe:4001` with product `hwkey FIDO2`.
+- The kernel binds the HID interface to `usbhid` and creates `/dev/hidraw0`.
+- The report descriptor parses as usage page `0xF1D0`, usage `0x01`, with
+  64-byte input and output reports.
+- `fido2-token -L` lists the device.
+- `fido2-token -I /dev/hidraw0` parses GetInfo: capabilities `0x05` (wink and
+  CBOR), version `FIDO_2_0`, transport `usb`, algorithm `es256`, the fixed
+  AAGUID, options `nork/up/noplat`, and `maxmsgsiz 1024`.
+- The raw probe (`tools/fido2-hid-probe.py`) passes CTAPHID_INIT, PING and
+  CTAP2 getInfo. The response starts with status `0x00`.
+
+Debugging notes:
+
+- `caps` must include the CBOR bit (`0x04`), or libfido2 falls back to U2F and
+  never sends `authenticatorGetInfo`.
+- The GetInfo payload is `0x00 || CBOR`. A bare CBOR map makes libfido2 report
+  the first CBOR byte (for example `0xa7`) as an error.
+- `/dev/hidraw*` is normally root-only. Use `sudo`, a udev rule, or add the
+  user to the group that owns the node.
+- On Linux, a raw hidraw write must be prefixed with a report ID byte (`0x00`
+  for unnumbered reports). Without it, a packet whose first byte is `0x00` is
+  shifted by one byte. libfido2 and python-fido2 prepend this byte, and so does
+  `tools/fido2-hid-probe.py`.
+
 ## Phase 1: entropy
 
 - Capture raw bits over serial for at least a few minutes.

@@ -5,19 +5,18 @@ the boring phases: entropy and storage bugs are much harder to find later.
 
 ## Current focus
 
-Phase 0 is complete: the board is identified, DFU flashing works, the LEDs
-blink, the 8 MHz HSE PLL runs at 168 MHz SYSCLK, and a USB CDC ACM device
-enumerates as `cafe:4001` and echoes data over `/dev/ttyACM0`. That validates the
-48 MHz USB clock.
+Phase 3 has started. The firmware now exposes a FIDO2 HID interface on usage
+page `0xF1D0`, speaks the CTAPHID transport (INIT, PING, WINK, CBOR), and
+answers CTAP2 `authenticatorGetInfo`. `fido2-token -L` finds the device and
+`fido2-token -I` reads the device information. The CDC ACM console remains
+available as a second interface.
 
-The next decision is the order of work:
+GetInfo needs no keys and no user presence, so it is a safe first command. The
+next work is the entropy and crypto foundation, then `makeCredential`:
 
-1. **Entropy and crypto (Phases 1-2).** These are required before any real key
-   material. They do not need USB.
-2. **FIDO2 HID skeleton (Phase 3).** We have a working USB device, so the next
-   transport step is replacing CDC ACM with the FIDO2 HID interface.
-
-The UART console is now optional. USB CDC covers the same debugging need.
+1. **Entropy and crypto (Phases 1-2).** Required before any real key material.
+2. **`makeCredential` and `getAssertion` (Phase 3).** Non-resident ES256 keys
+   with a user-presence button.
 
 ## Phase 0 - Toolchain and board bring-up
 
@@ -63,7 +62,12 @@ retrieve a test key slot.
 
 ## Phase 3 - Minimal FIDO2/WebAuthn
 
-- [ ] USB HID descriptor with usage page `0xF1D0`, 64-byte reports.
+- [x] USB HID descriptor with usage page `0xF1D0`, 64-byte reports.
+- [x] CTAPHID transport: INIT, PING, WINK, CBOR, error responses, fragmentation.
+- [x] CTAP2 `authenticatorGetInfo` with a status byte and a canonical CBOR map.
+- [x] Verify device discovery and the transport with `fido2-token -L` and a raw
+  hidraw probe.
+- [x] Confirm `fido2-token -I` parses GetInfo, including the status byte.
 - [ ] CTAP2 `makeCredential` (non-resident key, ECDSA P-256, `none` attestation).
 - [ ] CTAP2 `getAssertion` with user-presence button.
 - [ ] Test with `python-fido2` / `libfido2` and a throwaway web account.

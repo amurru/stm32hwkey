@@ -102,8 +102,12 @@ Observed on 2026-12-01:
 - The first HSE attempt was flashed as the **Core407V** variant (LED PE1), so its
   no-LED result was the wrong image, not an HSE problem. The 8 MHz PLL was later
   confirmed with the correct F4VE image.
-- USB CDC ACM enumerates as `cafe:4001` (`hwkey phase 0 CDC ACM`) and exposes
-  `/dev/ttyACM0`. Echo works, which validates the 48 MHz USB clock.
+- USB composite device: FIDO2 HID (`/dev/hidraw0`) plus CDC ACM
+  (`/dev/ttyACM0`), product `hwkey FIDO2`, VID:PID `cafe:4001`.
+- The HID interface answers CTAPHID INIT, PING and CTAP2 `authenticatorGetInfo`;
+  `fido2-token -L` and `fido2-token -I` work.
+- CDC ACM echo on `/dev/ttyACM0` still works, which validates the 48 MHz USB
+  clock.
 
 ### DFU over USB (no probe needed)
 
