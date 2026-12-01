@@ -1,0 +1,83 @@
+# Testing strategy
+
+## Principles
+
+- Test crypto and parsers on the host first, with published vectors. Firmware
+  debugging is much slower than `cargo test`.
+- Keep test-only seed injection behind a compile-time feature and a visible
+  `DEV` label. It must never mix with real key generation.
+- Every phase has a demonstrable end-to-end check before the next phase starts.
+
+## Phase 0: board bring-up
+
+- Board variant identified from silkscreen, size, header count and LED/button presence.
+- Correct `board-*` feature selected (`board-f4ve`, `board-devebox`, `board-core407v`).
+- LED blink timing observed on the board.
+- SWD connect, flash, and reset via `probe-rs`.
+- RTT or serial log received on the host.
+- USB descriptor visible with `lsusb -v`; confirm VID/PID and HID interface.
+- `defmt`/RTT log shows clock configuration and boot reason.
+
+## Phase 1: entropy
+
+- Capture raw bits over serial for at least a few minutes.
+- Run `python3 tools/entropy/capture_and_screen.py < capture.txt`.
+- Check longest run, frequency, and (once implemented) adaptive proportion.
+- Deterministic DRBG vector test on the host (fixed seed, known output).
+- Fail-path test: force the health tests to fail and verify no key is generated.
+
+## Phase 2: crypto and storage
+
+- SHA-256 and HMAC-SHA-256 against NIST vectors.
+- ECDSA P-256 sign/verify against known vectors (RFC/NIST or the crypto crate's
+  own test data).
+- CBOR round-trip tests, including malformed/truncated input.
+- Flash slots: write/read/CRC, power-cycle simulation, wear-level counter check.
+
+## Phase 3-4: FIDO2
+
+Tools:
+
+- `python-fido2` (`Fido2Client`) for scripted registration and authentication.
+- `libfido2` tools: `fido2-token -I`, `fido2-cred -M`, `fido2-cred -V`.
+- A real browser with a throwaway account on `webauthn.io` or similar.
+- Optional: Chrome DevTools virtual authenticator for comparing behavior.
+- USB analyzer or `usbmon` if descriptor/HID issues appear.
+
+Checks:
+
+- GetInfo returns expected versions and algorithms.
+- Registration produces a credential the host can verify.
+- Authentication requires a physical button press; without it, it times out.
+- Two relying parties get different credentials.
+- Malformed CBOR returns an error, not a crash.
+- Reboot: non-resident credentials still authenticate (key reconstructed from
+  the credential ID); resident keys survive if enabled.
+
+## Phase 5: signing key
+
+- Hash a known file on the host; sign; verify with an independent Ed25519
+  implementation.
+- Confirm that skipping the button press produces no signature.
+- Corrupt a frame (CRC) and confirm rejection.
+- Compare two signatures over the same hash: Ed25519 should be deterministic.
+
+## Phase 6: cold wallet
+
+- BIP39/BIP32 known test vectors (seed -> extended keys -> address).
+- Address shown on device matches host derivation for a testnet path.
+- Sign a fixed testnet transaction hash; verify signature and pubkey on host.
+- Broadcast to regtest/testnet and confirm acceptance.
+- Check that every screen/LED confirmation mentions `DEV` and testnet.
+
+## Hardware-in-the-loop notes
+
+Keep a checklist in `tests/README.md` for each phase: board revision, probe,
+USB cable, power supply, firmware hash, and timestamp. It makes failures
+reproducible when the same bug appears weeks later.
+
+## Fuzzing ideas (later)
+
+- Feed random CBOR frames to the HID endpoint and watch for panics.
+- Vary report fragmentation boundaries.
+- Send oversized payloads and truncated frames.

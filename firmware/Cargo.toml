@@ -1,0 +1,20 @@
+[workspace]
+members = ["common", "fido2-key"]
+resolver = "2"
+
+[profile.release]
+debug = 2
+
+[workspace.package]
+edition = "2021"
+license = "MIT"
+publish = false
+
+# Dependency versions are intentionally not pinned in this scaffold.
+# Phase 0 verifies current crate versions/APIs against the sources in
+# docs/08-references.md, then adds them here as [workspace.dependencies].
+# Expected families:
+#   embassy-executor, embassy-stm32, embassy-usb, embassy-time, embassy-sync
+#   embedded-hal, defmt, panic-probe, static_cell
+#   sha2, hmac, p256, k256, ed25519-dalek, elliptic-curve, signature, subtle
+#   heapless, cbor/serde-cbor or ctap-types

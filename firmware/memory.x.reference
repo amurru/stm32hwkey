@@ -1,0 +1,11 @@
+/* Linker layout for STM32F407VET6 (512 KB flash, 192 KB SRAM).
+   Verify against the STM32F407 datasheet and RM0090 before relying on it. */
+
+MEMORY
+{
+  FLASH   (rx)  : ORIGIN = 0x08000000, LENGTH = 512K
+  /* SRAM1 + SRAM2 = 128 KB contiguous at 0x20000000. */
+  RAM     (xrw) : ORIGIN = 0x20000000, LENGTH = 128K
+  /* CCM RAM is 64 KB at 0x10000000 and is not accessible by DMA. */
+  CCMRAM  (xrw) : ORIGIN = 0x10000000, LENGTH = 64K
+}
