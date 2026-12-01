@@ -23,11 +23,10 @@ STM32F407VET6:
 - 8 MHz HSE and 32.768 kHz LSE crystals on the F4VE schematic.
 - USB OTG FS on PA11 (D-) and PA12 (D+), several SPI/I2C/USART, SDIO, CAN, ADC.
 - Rust target: `thumbv7em-none-eabihf`.
-- The 8 MHz HSE crystal is on the schematic. USB DFU works, and the F407 ROM
-  bootloader derives the USB clock from HSE, which indicates the crystal is
-  alive. Its exact frequency is still unverified: the bootloader accepts any HSE
-  from 4 to 26 MHz. Phase 0 runs from HSI until the Y2 marking is read and the
-  PLL is retried.
+- The HSE crystal is marked **8.000 MHz** (confirmed on the board). USB DFU
+  works, and the F407 ROM bootloader derives the USB clock from HSE, so the
+  crystal oscillates. Phase 0 currently runs from HSI; the 168 MHz / 48 MHz PLL
+  test is still pending.
 
 ### Important limitations of the F407 family
 
@@ -234,11 +233,11 @@ J3:
 
 ## Open questions and verification TODOs
 
-1. **HSE frequency.** USB DFU indicates the crystal oscillates, but not its
-   exact frequency: the F407 ROM bootloader accepts 4 to 26 MHz. Read the marking
-   on Y2. If it is `25.000` instead of `8.000`, the 8 MHz PLL values are wrong and
-   explain the hang; the 25 MHz equivalent is PLLM=25, PLLN=336, PLLP=2,
-   PLLQ=7. Then add a timeout and a console log, and retry the PLL.
+1. **168 MHz PLL test.** The crystal is confirmed `8.000` and DFU proves it
+   oscillates. The earlier no-LED result came from flashing the Core407V image
+   (LED PE1), so the 8 MHz PLL configuration was never actually exercised.
+   Build with `--features clock-hse` and check the F4VE LEDs. If it misbehaves,
+   add a timeout and a console log before debugging further.
 2. **FTDI or CP210x adapter.** Identify the chip, the pin order and the logic
    level. See `docs/09-console.md`.
 3. **18-pin header.** Unidentified. Leave it alone unless a schematic for Ver 3.6

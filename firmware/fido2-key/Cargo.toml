@@ -23,3 +23,8 @@ default = ["board-f4ve"]
 board-f4ve = []
 board-devebox = []
 board-core407v = []
+
+# 8 MHz HSE -> 168 MHz SYSCLK and 48 MHz USB clock.
+# Off by default until it is confirmed on the board. Build with
+# --features clock-hse to test it.
+clock-hse = []

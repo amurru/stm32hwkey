@@ -27,10 +27,8 @@ Still to check:
 
 - USB-serial adapter loopback before it touches the board (TX shorted to RX).
 - Console banner on USART1 at 115200 8N1 after reset.
-- HSE frequency confirmed from the crystal marking; startup logged with a
-  timeout, and the firmware stays on HSI if HSE fails.
-- 168 MHz SYSCLK and 48 MHz USB clock measured or inferred from a working USB
-  enumeration later.
+- 168 MHz SYSCLK / 48 MHz USB from the confirmed 8 MHz HSE, with a timeout and
+  HSI fallback.
 - Optional: SWD connect, flash and reset via `probe-rs`, plus RTT logs.
 - Optional: `stm32flash` over USART1 as a DFU backup.
 

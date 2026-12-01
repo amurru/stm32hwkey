@@ -11,6 +11,9 @@
 //!   board-devebox  LED PA1, active low
 //!   board-core407v external LED on PE1, active high
 //!
+//! Optional clock feature:
+//!   clock-hse      8 MHz HSE PLL: 168 MHz SYSCLK and 48 MHz USB clock
+//!
 //! See `firmware/boards/dollatek-f407vet6/README.md`.
 
 use defmt::info;
@@ -27,12 +30,45 @@ use panic_probe as _;
 )))]
 compile_error!("Select one board feature: board-f4ve, board-devebox or board-core407v");
 
+#[cfg(feature = "clock-hse")]
+fn clock_config() -> embassy_stm32::Config {
+    use embassy_stm32::rcc::*;
+
+    let mut config = embassy_stm32::Config::default();
+    config.rcc.hse = Some(Hse {
+        freq: embassy_stm32::time::Hertz(8_000_000),
+        mode: HseMode::Oscillator,
+    });
+    config.rcc.pll_src = PllSource::HSE;
+    config.rcc.pll = Some(Pll {
+        prediv: PllPreDiv::DIV4,
+        mul: PllMul::MUL168,
+        divp: Some(PllPDiv::DIV2),
+        divq: Some(PllQDiv::DIV7),
+        divr: None,
+    });
+    config.rcc.ahb_pre = AHBPrescaler::DIV1;
+    config.rcc.apb1_pre = APBPrescaler::DIV4;
+    config.rcc.apb2_pre = APBPrescaler::DIV2;
+    config.rcc.sys = Sysclk::PLL1_P;
+    config.rcc.mux.clk48sel = mux::Clk48sel::PLL1_Q;
+    config
+}
+
+#[cfg(not(feature = "clock-hse"))]
+fn clock_config() -> embassy_stm32::Config {
+    Default::default()
+}
+
 #[embassy_executor::main]
 async fn main(_spawner: Spawner) {
-    // Phase 0 uses the default HSI clock. This avoids hanging on an HSE crystal
-    // that is missing or not starting, which is a real risk on cheap F4VE boards.
-    // The 168 MHz / 48 MHz USB setup is added back once the LED is confirmed.
-    let p = embassy_stm32::init(Default::default());
+    // The HSE crystal is marked 8.000 MHz and USB DFU proves it oscillates.
+    // The `clock-hse` feature is the 168 MHz / 48 MHz test. The default stays
+    // on HSI so the known-good image is always one build away.
+    let p = embassy_stm32::init(clock_config());
+    #[cfg(feature = "clock-hse")]
+    info!("hwkey phase 0: blinky, 8 MHz HSE -> 168 MHz / 48 MHz USB clock");
+    #[cfg(not(feature = "clock-hse"))]
     info!("hwkey phase 0: blinky, default HSI clock");
 
     // Only one of the first three lines is compiled. `Output` is the same type

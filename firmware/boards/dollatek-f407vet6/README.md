@@ -18,7 +18,7 @@ This is the larger **F4VE** layout, not the compact DevEBox STM32F4XX-M. Use the
 | Core | Cortex-M4F, up to 168 MHz |
 | Flash | 512 KB |
 | SRAM | 192 KB total: 128 KB at `0x20000000`, 64 KB CCM at `0x10000000` |
-| HSE | 8 MHz (schematic; verify the Y2 marking) |
+| HSE | 8 MHz (Y2 marked `8.000`, confirmed) |
 | LSE | 32.768 kHz |
 | Backup | CR1220 battery holder / VBAT |
 | Target | `thumbv7em-none-eabihf` |
@@ -52,8 +52,7 @@ its pin order.
 
 | Item | Why it matters | How to check |
 |------|----------------|--------------|
-| HSE frequency | USB needs 48 MHz from the PLL; DFU proves HSE oscillates but not its value | Read the Y2 marking, then UART boot log with a timeout |
-| PLL and 48 MHz clock | The 168 MHz / HSE build hung before the LED loop | Retry with a timeout, an HSI fallback and a boot log |
+| 168 MHz PLL and 48 MHz clock | USB needs this clock; the 8 MHz HSE config was never actually tested on this board | Restore the PLL and check the LEDs; add a timeout and boot log if it misbehaves |
 | 18-pin SWD/USART1 header | Could be a second debug/serial port or a display connector | Leave alone until a Ver 3.6 schematic appears |
 | R21 D+ pull-up | Can violate USB spec and break enumeration | Inspect or measure D+ to 3V3 |
 | Full J2/J3 pinout | Only LEDs PA6/PA7 and boot pins are proven on hardware | The V2.0 schematic and stm32-base tables are the best source; verify before wiring |
@@ -83,14 +82,13 @@ everything observed so far.
   external 5 V supply at the same time.
 - Some F4VE revisions fit an extra D+ pull-up (R21), which can break USB
   enumeration. Check the schematic if USB misbehaves.
-- USB needs a correct 48 MHz clock from HSE. USB DFU works, and the F407 ROM
-  bootloader derives its USB clock from HSE, which indicates the crystal
-  oscillates. The previous 168 MHz build still hung before the LED loop, so
-  check the Y2 marking (it may be 25 MHz, not 8 MHz) before trusting the PLL
-  values. Phase 0 stays on HSI until then. Once HSE is confirmed at 8 MHz, the
-  intended PLL is PLLM=4, PLLN=168, PLLP=2, PLLQ=7: 8 / 4 * 168 / 2 = 168 MHz
-  SYSCLK and 8 / 4 * 168 / 7 = 48 MHz USB. If Y2 turns out to be 25 MHz, the
-  equivalent is PLLM=25, PLLN=336, PLLP=2, PLLQ=7.
+- USB needs a correct 48 MHz clock from HSE. The Y2 crystal is marked `8.000`,
+  and USB DFU works, so the crystal oscillates. The intended PLL is PLLM=4,
+  PLLN=168, PLLP=2, PLLQ=7: 8 / 4 * 168 / 2 = 168 MHz SYSCLK and
+  8 / 4 * 168 / 7 = 48 MHz USB. Phase 0 stays on HSI until that configuration is
+  actually tested with the F4VE LEDs.
+- The `clock-hse` cargo feature enables that PLL. The default build stays on HSI.
+  Test with `cargo build -p fido2-key --features clock-hse`.
 - Do not put USB or SDIO DMA buffers in CCM RAM.
 
 ## Probe and flashing
@@ -102,10 +100,9 @@ Observed on 2026-12-01:
 - `probe-rs list`: no debug probe found.
 - DFU flashing works through BT0 and `dfu-util`.
 - LEDs D1 (PA6) and D3 (PA7) blink with the default HSI clock.
-- The first build used the 8 MHz HSE and a 168 MHz PLL; it hung before the LED
-  loop. DFU success indicates HSE oscillates, so the likely causes are a wrong HSE
-  frequency value (check Y2) or a PLL setup problem. Add a timeout and a UART log
-  before retrying.
+- The first HSE build was flashed as the **Core407V** variant (LED PE1), so its
+  no-LED result says nothing about HSE. The crystal is marked `8.000`, and DFU
+  proves it oscillates. The 168 MHz PLL is still untested on this board.
 
 ### DFU over USB (no probe needed)
 

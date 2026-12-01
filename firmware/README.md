@@ -19,11 +19,10 @@ Rust `no_std` firmware for the STM32F407VET6 security-key project.
 Phase 0 works on hardware: flashed through the ROM DFU bootloader, and LEDs
 D1 (PA6) and D3 (PA7) blink. All three board variants build for
 `thumbv7em-none-eabihf`. The physical board is an **STM32_F4VE Ver 3.6**
-(silkscreen), so `board-f4ve` is the default. Phase 0 starts on the internal HSI
-clock and toggles both LEDs, because the 168 MHz / HSE configuration hung the
-board. USB DFU itself works, and the F407 bootloader uses HSE for USB, which
-indicates the crystal oscillates; the hang is probably a wrong HSE frequency
-value or a PLL setup problem. Read the Y2 marking before retrying. The USB
+(silkscreen), so `board-f4ve` is the default. Phase 0 currently starts on the
+internal HSI clock and toggles both LEDs. The HSE crystal is marked `8.000` and
+USB DFU proves it oscillates, so the 168 MHz / 48 MHz PLL is the next test. The
+earlier no-LED result was the Core407V image (LED PE1), not an HSE hang. The USB
 HID/CTAP2 authenticator starts in Phase 3.
 
 Crate versions were checked against the registry on 2026-11-30:
@@ -48,6 +47,28 @@ cargo run -p fido2-key --no-default-features --features board-devebox
 # Core407V core board, external LED on PE1
 cargo run -p fido2-key --no-default-features --features board-core407v
 ```
+
+### Clock test (8 MHz HSE)
+
+Phase 0 defaults to the internal HSI clock. To test the 8 MHz HSE PLL at
+168 MHz SYSCLK and 48 MHz USB:
+
+```bash
+cargo build -p fido2-key --features clock-hse
+../tools/flash-dfu.sh
+```
+
+The F4VE LEDs should blink exactly as with HSI. If they do not, the board
+entered DFU fine but the PLL did not start or the clock setup is wrong. Re-enter
+DFU and flash the default HSI build to recover:
+
+```bash
+cargo build -p fido2-key
+../tools/flash-dfu.sh
+```
+
+The `clock-hse` feature is deliberately not the default until this test passes on
+the board.
 
 ### Flashing without an SWD probe
 
@@ -93,7 +114,7 @@ with the clock source and the HSE startup result.
 | `dfu-util` warns `Invalid DFU suffix signature` | Harmless for a raw `.bin`. |
 | `dfu-util` reports `dfuERROR ... firmware is corrupt` | Normal when the ROM bootloader has no runtime app; `dfu-util` clears it and continues. |
 | Board still in DFU after flashing | BOOT0 is still high. Remove the jumper and press reset. |
-| Board boots but no LED | If you changed the clock code, the HSE wait loop may be hanging. Phase 0 uses HSI on purpose. |
+| Board boots but no LED | Check the board feature and LED pin first. The F4VE uses PA6/PA7; the Core407V variant uses PE1. If those are right, the HSE/PLL setup is the next suspect. |
 | LED never lights with the right polarity | The F4VE LEDs are active low; check the `Level::High` initial state and the selected board feature. |
 | Garbage on the serial console | Wrong baud rate, wrong clock, or TX/RX not crossed. |
 | Serial port missing | Charge-only cable, missing `ftdi_sio`/`cp210x` module, or permissions. See `docs/09-console.md`. |
@@ -106,7 +127,8 @@ steps, and the full project pin assignment.
 ## Next
 
 1. Identify the USB-serial adapter and pass a loopback test (no board needed).
-2. Wire it to J6 and add the USART1 console plus a boot banner.
-3. Use the console to test HSE with a timeout and fallback, then restore the
-   168 MHz SYSCLK / 48 MHz USB clock.
-4. Move to Phase 1 (entropy) or Phase 2 (crypto foundation) in `docs/04-roadmap.md`.
+2. Restore the 8 MHz HSE PLL at 168 MHz SYSCLK / 48 MHz USB and confirm the
+   F4VE LEDs. The earlier no-LED result was the Core407V image, not an HSE hang.
+3. Wire the adapter to J6 and add the USART1 console plus a boot banner.
+4. Add an HSE timeout and HSI fallback, then move to Phase 1 (entropy) or Phase 2
+   (crypto foundation) in `docs/04-roadmap.md`.
