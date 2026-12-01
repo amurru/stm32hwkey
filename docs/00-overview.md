@@ -77,3 +77,11 @@ Follow `docs/04-roadmap.md`. The short version:
 - Certified randomness (NIST SP 800-90B validation, AIS31, etc.).
 - Secure-element or tamper-resistant packaging (we discuss the upgrade path).
 - NFC (USB is enough for the first milestones).
+
+## Project log
+
+`docs/10-journey.md` is the chronological engineering log. It records what was
+tried, what failed, the evidence that identified each root cause, and the
+verification that closed each milestone. The numbered docs explain how the
+system works; the journey explains how we got there and is the source material
+for a later write-up.

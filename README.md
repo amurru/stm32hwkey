@@ -30,6 +30,7 @@ An educational project for building several kinds of hardware security keys on a
 
 ```text
 docs/                 research, architecture, threat model, roadmap, ADRs
+  10-journey.md       chronological engineering log, including failures and fixes
   decisions/          architecture decision records
 firmware/             Rust workspace (embedded)
   common/             shared crypto, storage, transport, UI helpers
@@ -61,6 +62,8 @@ tests/                integration and hardware-in-the-loop notes
 5. Read `docs/05-entropy-design.md` before building the diode circuit.
 6. Work through `docs/04-roadmap.md` one phase at a time.
 7. Use `docs/07-testing.md` to validate each phase before moving on.
+8. Append what you learned to `docs/10-journey.md` after each work session. The
+   project `AGENTS.md` requires it; the log is the raw material for a write-up.
 
 ### Flashing without an SWD probe
 
