@@ -22,14 +22,14 @@ Confirmed checks on the STM32_F4VE Ver 3.6:
   second in the Phase 0 build.
 - The HSE build runs at 168 MHz SYSCLK from the 8.000 MHz crystal; the LEDs
   blink at the same rate as the HSI build.
-- `lsusb` after flashing shows no `0483` device, which is expected until the USB
-  stack exists.
+- USB CDC ACM enumerates as `cafe:4001` and exposes `/dev/ttyACM0`.
+- A byte written to `/dev/ttyACM0` is echoed back, which validates the 48 MHz
+  USB clock and the USB data path.
 
 Still to check:
 
-- USB-serial adapter loopback before it touches the board (TX shorted to RX).
-- Console banner on USART1 at 115200 8N1 after reset.
-- 48 MHz USB clock validated by a real USB enumeration.
+- Optional: USB-serial adapter loopback before it touches the board.
+- Optional: USART1 console as a USB debugging fallback.
 - Optional: HSE timeout and HSI fallback if the crystal ever fails to start.
 - Optional: SWD connect, flash and reset via `probe-rs`, plus RTT logs.
 - Optional: `stm32flash` over USART1 as a DFU backup.

@@ -52,7 +52,6 @@ its pin order.
 
 | Item | Why it matters | How to check |
 |------|----------------|--------------|
-| 48 MHz USB clock | The PLL Q divider is configured, but USB has not enumerated yet | USB device enumeration |
 | 18-pin SWD/USART1 header | Could be a second debug/serial port or a display connector | Leave alone until a Ver 3.6 schematic appears |
 | R21 D+ pull-up | Can violate USB spec and break enumeration | Inspect or measure D+ to 3V3 |
 | Full J2/J3 pinout | Only LEDs PA6/PA7 and boot pins are proven on hardware | The V2.0 schematic and stm32-base tables are the best source; verify before wiring |
@@ -84,8 +83,8 @@ everything observed so far.
   enumeration. Check the schematic if USB misbehaves.
 - USB uses the 48 MHz clock from the 8 MHz HSE PLL. This is confirmed on hardware:
   PLLM=4, PLLN=168, PLLP=2, PLLQ=7 gives 8 / 4 * 168 / 2 = 168 MHz SYSCLK and
-  8 / 4 * 168 / 7 = 48 MHz USB. The LEDs blink at the expected rate. USB
-  enumeration will validate the 48 MHz branch.
+  8 / 4 * 168 / 7 = 48 MHz USB. USB CDC ACM enumerates and echoes, which
+  validates the 48 MHz branch.
 - The `clock-hse` feature is enabled by default. For the HSI fallback, build
   with `--no-default-features --features board-f4ve`.
 - Do not put USB or SDIO DMA buffers in CCM RAM.
@@ -103,6 +102,8 @@ Observed on 2026-12-01:
 - The first HSE attempt was flashed as the **Core407V** variant (LED PE1), so its
   no-LED result was the wrong image, not an HSE problem. The 8 MHz PLL was later
   confirmed with the correct F4VE image.
+- USB CDC ACM enumerates as `cafe:4001` (`hwkey phase 0 CDC ACM`) and exposes
+  `/dev/ttyACM0`. Echo works, which validates the 48 MHz USB clock.
 
 ### DFU over USB (no probe needed)
 

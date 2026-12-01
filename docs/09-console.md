@@ -7,6 +7,43 @@ indistinguishable from a crash, a wrong LED pin, or a clock that never starts.
 The console also gives us a second flashing path: the STM32 ROM serial
 bootloader on USART1. That is a useful fallback if USB DFU ever stops working.
 
+## USB CDC ACM console (default build)
+
+The default firmware also exposes a USB CDC ACM serial port on the same USB
+connector used for DFU and the final FIDO2 device. On this board it is confirmed
+working:
+
+```text
+lsusb: ID cafe:4001 hwkey hwkey phase 0 CDC ACM
+port:  /dev/ttyACM0
+```
+
+Open it like any serial port:
+
+```bash
+picocom -b 115200 /dev/ttyACM0
+# or: tio /dev/ttyACM0 -b 115200
+```
+
+The firmware sends `hwkey phase 0 CDC ACM` when the host opens the port and
+echoes every byte it receives. A simple echo test:
+
+```bash
+stty -F /dev/ttyACM0 115200 raw -echo
+(timeout 3 cat /dev/ttyACM0 > /tmp/acm.out &)
+sleep 0.5
+printf 'hello-from-host\n' > /dev/ttyACM0
+sleep 1
+cat /tmp/acm.out
+```
+
+The USB CDC interface requires the 48 MHz USB clock, which comes from the HSE
+PLL. Enumerating and echoing proves the clock tree is correct. The VID/PID
+`cafe:4001` is a test ID, not a production assignment.
+
+The UART sections below are still useful when USB is broken or when debugging
+the USB stack itself. They are also the fallback flashing path.
+
 ## What the board expects
 
 - USART1, 3.3 V TTL levels, **115200 8N1**, no flow control.
@@ -213,7 +250,9 @@ lines are not needed.
 
 ## Firmware side
 
-The Phase 0 firmware does not print anything yet. The next firmware step adds:
+The default firmware now exposes a USB CDC ACM console (see the top of this
+document). The USART1 console is a future fallback for when USB itself needs
+debugging. If we add it, it should provide:
 
 - USART1 on PA9 (TX) and PA10 (RX), 115200 8N1, no flow control.
 - A boot banner with the build profile, reset cause, selected clock source and
@@ -227,8 +266,8 @@ Implementation notes:
   transport later). Keep the two paths separate.
 - Keep the console behind a cargo feature or a debug build. Release builds of a
   security key should not print diagnostics, and must never print key material.
-- The first console milestone is: flash over DFU, open the port, see one banner
-  line after reset.
+- USB CDC is already the first console milestone: flash over DFU, open
+  `/dev/ttyACM0`, see the banner and the echo.
 
 ## Serial bootloader fallback (ISP over USART1)
 

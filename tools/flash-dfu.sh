@@ -4,9 +4,18 @@
 # Enter DFU first: fit a jumper across J3 pins 3-5 (3V3 to BT0), then reset or
 # replug USB. The board should enumerate as 0483:df11. Afterwards remove the
 # jumper and reset.
+#
+# With no argument, rebuild the default fido2-key image first. This prevents a
+# stale or wrong-feature ELF from being flashed by accident. Pass an explicit
+# ELF path to skip the build (for example a release or HSI-fallback build).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+
+if [[ $# -eq 0 ]]; then
+	echo "Building the default fido2-key image..."
+	(cd firmware && cargo build -p fido2-key)
+fi
 
 ELF="${1:-firmware/target/thumbv7em-none-eabihf/debug/fido2-key}"
 BIN="${TMPDIR:-/tmp}/fido2-key.bin"

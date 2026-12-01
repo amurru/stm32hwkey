@@ -9,15 +9,22 @@ Small helpers for provisioning, capturing and validating data from the board.
 ## flash-dfu.sh
 
 ```bash
-# default: debug build of fido2-key
+# rebuild the default image, then flash it
 ./tools/flash-dfu.sh
 
-# explicit ELF, for example a release build
+# explicit ELF: skips the build and flashes exactly this file
 ./tools/flash-dfu.sh firmware/target/thumbv7em-none-eabihf/release/fido2-key
+
+# HSI fallback: build it, then pass the ELF so the script does not rebuild
+(cd firmware && cargo build -p fido2-key --no-default-features --features board-f4ve)
+./tools/flash-dfu.sh firmware/target/thumbv7em-none-eabihf/debug/fido2-key
 ```
 
 Details:
 
+- With no argument, the script runs `cargo build -p fido2-key` first. This
+  prevents flashing a stale ELF left behind by a different feature build, which
+  has already caused confusion once.
 - Converts the ELF with `llvm-objcopy -O binary` and refuses images larger than
   512 KB.
 - Flashes at `0x08000000` with `dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave`.

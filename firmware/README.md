@@ -16,13 +16,15 @@ Rust `no_std` firmware for the STM32F407VET6 security-key project.
 
 ## Status
 
-Phase 0 works on hardware: flashed through the ROM DFU bootloader, and LEDs
-D1 (PA6) and D3 (PA7) blink. All three board variants build for
-`thumbv7em-none-eabihf`. The physical board is an **STM32_F4VE Ver 3.6**
-(silkscreen), so `board-f4ve` is the default. The default clock is now the
-8 MHz HSE PLL at 168 MHz SYSCLK with the 48 MHz USB clock configured; it was
-confirmed on the board. The earlier no-LED result was the Core407V image
-(LED PE1), not an HSE hang. The USB HID/CTAP2 authenticator starts in Phase 3.
+Phase 0 works on hardware: flashed through the ROM DFU bootloader, LEDs D1
+(PA6) and D3 (PA7) blink, and a USB CDC ACM device enumerates as `cafe:4001`.
+All three board variants build for `thumbv7em-none-eabihf`. The physical board
+is an **STM32_F4VE Ver 3.6** (silkscreen), so `board-f4ve` is the default. The
+default clock is the 8 MHz HSE PLL at 168 MHz SYSCLK with the 48 MHz USB clock.
+USB enumeration and the CDC echo test validate that clock tree.
+
+The next firmware milestone is the FIDO2 HID interface. Entropy and crypto
+(Phases 1-2) are still required before real keys.
 
 Crate versions were checked against the registry on 2026-11-30:
 `embassy-stm32` 0.6.0 (feature `stm32f407ve` exists), `embassy-executor` 0.10.0,
@@ -59,15 +61,44 @@ cargo build -p fido2-key
 ```
 
 If the HSE ever fails to start, build the HSI fallback. This disables the
-`clock-hse` feature while keeping the F4VE board pins:
+`clock-hse` feature while keeping the F4VE board pins. Pass the ELF explicitly
+so the flash script does not rebuild the default HSE image:
 
 ```bash
 cargo build -p fido2-key --no-default-features --features board-f4ve
-../tools/flash-dfu.sh
+../tools/flash-dfu.sh firmware/target/thumbv7em-none-eabihf/debug/fido2-key
 ```
 
-The 48 MHz USB clock is configured but not yet exercised. USB enumeration in
-Phase 3 is the real validation.
+That build is LED-only, because USB needs the 48 MHz clock.
+
+### USB CDC ACM console
+
+The default build exposes a USB CDC ACM serial port:
+
+```text
+lsusb: cafe:4001 hwkey phase 0 CDC ACM
+port:  /dev/ttyACM0
+```
+
+```bash
+picocom -b 115200 /dev/ttyACM0
+# or: tio /dev/ttyACM0 -b 115200
+```
+
+The firmware sends `hwkey phase 0 CDC ACM` on connect and echoes every byte.
+A quick non-interactive test:
+
+```bash
+stty -F /dev/ttyACM0 115200 raw -echo
+(timeout 3 cat /dev/ttyACM0 > /tmp/acm.out &)
+sleep 0.5
+printf 'hello-from-host\n' > /dev/ttyACM0
+sleep 1
+cat /tmp/acm.out
+```
+
+Enumeration and echo prove the 48 MHz USB clock. The `cafe:4001` VID/PID is a
+test assignment. See `docs/09-console.md` for permissions and the UART fallback.
 
 ### Flashing without an SWD probe
 
@@ -125,9 +156,8 @@ steps, and the full project pin assignment.
 
 ## Next
 
-1. Identify the USB-serial adapter and pass a loopback test (no board needed).
-2. Wire it to J6 and add the USART1 console plus a boot banner.
-3. Add a minimal USB device and confirm the host enumerates it. That validates
-   the 48 MHz USB clock.
-4. Add an HSE timeout and HSI fallback, then move to Phase 1 (entropy) or Phase 2
-   (crypto foundation) in `docs/04-roadmap.md`.
+1. Build the FIDO2 HID interface (Phase 3), or start Phase 1 (entropy) and
+   Phase 2 (crypto) first. Real key material needs the entropy and crypto
+   foundation.
+2. Optional: add the USART1 console as a USB debugging fallback.
+3. Add an HSE timeout and HSI fallback for robustness.

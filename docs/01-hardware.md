@@ -24,9 +24,8 @@ STM32F407VET6:
 - USB OTG FS on PA11 (D-) and PA12 (D+), several SPI/I2C/USART, SDIO, CAN, ADC.
 - Rust target: `thumbv7em-none-eabihf`.
 - The HSE crystal is marked **8.000 MHz** (confirmed on the board). Phase 0 runs
-  the PLL at 168 MHz SYSCLK and configures the 48 MHz USB clock from it. The
-  168 MHz part is confirmed by the LED timing; the 48 MHz clock is validated
-  when the USB stack enumerates.
+  the PLL at 168 MHz SYSCLK and derives the 48 MHz USB clock from it. USB CDC ACM
+  enumerates and echoes data, which validates the whole clock tree.
 
 ### Important limitations of the F407 family
 
@@ -199,7 +198,7 @@ J3:
 | Interface | MCU signals | Notes |
 |-----------|-------------|-------|
 | SWD | PA13 = SWDIO, PA14 = SWCLK, NRST | Keep SWD enabled while debugging |
-| USB OTG FS | PA11 = D-, PA12 = D+ | 48 MHz from the confirmed 8 MHz HSE PLL; USB enumeration pending |
+| USB OTG FS | PA11 = D-, PA12 = D+ | 48 MHz from the confirmed 8 MHz HSE PLL; CDC enumeration validates it |
 | USART1 console | PA9 = TX, PA10 = RX | 3.3 V logic |
 | SDIO | PC8-PC11 data, PC12 clock, PD2 command | microSD is 3.3 V |
 | SPI1 (W25Q16) | PB3 SCK, PB4 MISO, PB5 MOSI | CS is PB0 on F4VE, PA15 on DevEBox |
@@ -233,17 +232,15 @@ J3:
 
 ## Open questions and verification TODOs
 
-1. **48 MHz USB clock.** The PLL Q divider is configured for 48 MHz and the CPU
-   runs at 168 MHz, but USB enumeration is the real proof. Treat the 48 MHz
-   clock as configured but unvalidated until the USB stack works.
-2. **FTDI or CP210x adapter.** Identify the chip, the pin order and the logic
-   level. See `docs/09-console.md`.
-3. **18-pin header.** Unidentified. Leave it alone unless a schematic for Ver 3.6
+1. **FTDI or CP210x adapter.** Identify the chip, the pin order and the logic
+   level. See `docs/09-console.md`. The USB CDC console works, so this is only
+   for the UART fallback.
+2. **18-pin header.** Unidentified. Leave it alone unless a schematic for Ver 3.6
    appears.
-4. **USB connector type.** The V2.0 schematic says Mini-B. Confirm on the board
+3. **USB connector type.** The V2.0 schematic says Mini-B. Confirm on the board
    before buying a spare cable.
-5. **R21 D+ pull-up.** Check whether it is fitted; it can affect USB enumeration
-   later.
+4. **R21 D+ pull-up.** Check whether it is fitted; it can affect USB enumeration
+   later. USB CDC enumerates today, so it is not blocking.
 
 ## Entropy circuit at a glance
 

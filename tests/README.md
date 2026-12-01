@@ -13,7 +13,7 @@ Flash path: DFU over USB / USART1 ISP / SWD probe
 Probe or adapter: ST-Link / CMSIS-DAP / FTDI FT232R / CP210x / other:
 USB cable/port:
 Supply voltage:
-Console port and settings: /dev/ttyUSB0, 115200 8N1
+Console port and settings: /dev/ttyACM0 (USB CDC) or /dev/ttyUSB0, 115200 8N1
 Entropy raw-screen result:
 Commands run:
 Observed result:

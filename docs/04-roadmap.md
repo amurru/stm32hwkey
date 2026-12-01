@@ -5,18 +5,19 @@ the boring phases: entropy and storage bugs are much harder to find later.
 
 ## Current focus
 
-Phase 0 is done: the board is identified, DFU flashing works, the LEDs blink,
-and the 8 MHz HSE PLL runs at 168 MHz SYSCLK with the 48 MHz USB clock
-configured. The next work is:
+Phase 0 is complete: the board is identified, DFU flashing works, the LEDs
+blink, the 8 MHz HSE PLL runs at 168 MHz SYSCLK, and a USB CDC ACM device
+enumerates as `cafe:4001` and echoes data over `/dev/ttyACM0`. That validates the
+48 MHz USB clock.
 
-1. **Console.** Wire the adapter to J6 and add a USART1 boot banner. It makes
-   the USB work and the entropy work much easier. Steps are in
-   `docs/09-console.md`.
-2. **USB enumeration.** Add a minimal USB device and confirm the host sees it.
-   This also validates the 48 MHz clock. Then move on to the HID/CTAP2 stack.
+The next decision is the order of work:
 
-The console is optional, but it is the cheapest way to see what the firmware is
-doing while the USB stack is still primitive.
+1. **Entropy and crypto (Phases 1-2).** These are required before any real key
+   material. They do not need USB.
+2. **FIDO2 HID skeleton (Phase 3).** We have a working USB device, so the next
+   transport step is replacing CDC ACM with the FIDO2 HID interface.
+
+The UART console is now optional. USB CDC covers the same debugging need.
 
 ## Phase 0 - Toolchain and board bring-up
 
@@ -26,19 +27,18 @@ doing while the USB stack is still primitive.
 - [x] Use embassy `memory-x` for the correct 512 KB flash / 192 KB SRAM map.
 - [x] Identify the physical board variant: STM32_F4VE Ver 3.6, LEDs PA6/PA7, buttons PA0/PE4/PE3.
 - [x] Flash through the ROM DFU bootloader and confirm the LEDs blink.
-- [ ] Wire a USB-serial adapter to J6 `ISP_COM` and pass a loopback test (`docs/09-console.md`).
-- [ ] Add a USART1 console at 115200 8N1 with a boot banner (clock source, reset cause).
 - [x] Read the Y2 marking and confirm the HSE frequency: `8.000` MHz.
 - [x] Test the 8 MHz HSE PLL at 168 MHz SYSCLK and confirm the LEDs.
-- [ ] Validate the 48 MHz USB clock by enumerating a USB device.
+- [x] Validate the 48 MHz USB clock by enumerating a USB CDC ACM device.
+- [x] Confirm the USB CDC echo path on `/dev/ttyACM0`.
 - [ ] Add an HSE timeout and HSI fallback for robustness.
-- [ ] Smoke-test the USART1 ROM bootloader with `stm32flash` as a DFU backup.
-- [ ] Add RTT logging with an SWD probe (optional; DFU and UART work without it).
-- [ ] Optionally replace the UART console with USB CDC ACM once USB is up.
+- [ ] Optional: wire a USB-serial adapter to J6 and pass a loopback test.
+- [ ] Optional: add a USART1 console as a USB debugging fallback.
+- [ ] Optional: smoke-test the USART1 ROM bootloader with `stm32flash`.
+- [ ] Optional: add RTT logging with an SWD probe.
 
-**Exit:** you can blink the correct LED, see boot logs over the console, and
-reflash without drama over DFU (or serial ISP). The 168 MHz clock runs from the
-verified 8 MHz HSE, and a USB device enumerates at 48 MHz.
+**Exit:** met. You can blink the correct LED, flash without a probe, run the
+168 MHz clock from the verified 8 MHz HSE, and talk to the board over USB CDC.
 
 ## Phase 1 - Entropy source
 
